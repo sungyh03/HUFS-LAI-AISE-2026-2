@@ -28,7 +28,7 @@ python main.py --demo
 GUI: 샘플 파일 행 더블클릭으로 선택 → 계획 미리보기 → 오른쪽 행 더블클릭으로 승인
 → 승인 항목 실행 → 실행 이력/되돌리기. 선택을 바꾸면 이전 계획과 승인을 폐기합니다.
 CLI: 안내에 따라 file_id를 공백으로 구분해 입력합니다. 빈 입력은 선택/승인하지 않습니다.
-`demo.py`의 고정 데이터만 사용하며, 일반 모드의 NotImplementedError는 그대로 유지합니다.
+`demo.py`의 고정 데이터만 사용합니다.
 데모의 경로는 표시용이고 실제 파일 조회/변경/API 호출은 없습니다. 이력은 이번 창의 마지막
 실행 결과만 메모리에 보관합니다. 검증/분류는 가짜이므로 안전 기능의 구현을 뜻하지 않습니다.
 
@@ -40,10 +40,18 @@ python -m venv .venv
 .\.venv\Scripts\python -m pytest -q
 ```
 
-동일한 테스트를 표준 라이브러리 unittest로도 실행할 수 있습니다.
+의존성을 설치한 뒤 동일한 테스트를 표준 라이브러리 unittest로도 실행할 수 있습니다.
 tkinter는 Windows 일반 Python 설치에 포함됩니다. Linux에서 GUI를 실행하려면
-배포판의 Tk 패키지와 디스플레이가 필요합니다. PDF/DOCX/API 패키지는 해당 TODO를
-구현할 때 필요한 것만 선정합니다.
+배포판의 Tk 패키지와 디스플레이가 필요합니다.
+
+## A 담당 함수 사용하기
+
+- `scanner.scan_files`는 깊이 제한과 원본 기준 상대 제외 폴더를 받습니다.
+- `cli.select_files`는 번호로 체크박스를 전환합니다. Enter로 확정하고 `q`로 취소합니다.
+- `content.extract_excerpts`는 읽기를 허용한 선택 파일만 처리합니다. TXT/MD는 UTF-8로 읽고,
+  PDF/DOCX 지원은 `python -m pip install -r requirements.txt`로 설치합니다.
+  PDF는 문서에 포함된 텍스트를 추출합니다.
+- `content.build_llm_request`는 전송 전 검토용 데이터를 구성합니다.
 
 ## 먼저 읽을 문서
 
