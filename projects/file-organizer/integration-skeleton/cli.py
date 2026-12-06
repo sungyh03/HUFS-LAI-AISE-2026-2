@@ -4,11 +4,31 @@ from models import LLMRequest, Plan, ScannedFile
 
 
 def select_files(files: list[ScannedFile]) -> list[ScannedFile]:
-    """탐색 목록 -> 체크박스 선택을 반영한 새 목록(동일 ID/순서).
-
-    TODO: selected만 변경, 취소는 모든 selected=False. 원본 목록은 수정하지 않는다.
-    """
-    raise NotImplementedError("TODO: CLI select_files")
+    """번호로 체크박스를 전환하고, Enter로 확정하거나 q로 취소한다."""
+    result = [file.copy() for file in files]
+    while result:
+        for number, file in enumerate(result, start=1):
+            mark = "x" if file["selected"] else " "
+            print(f"{number:>3}. [{mark}] {file['rel_path']!r}")
+        try:
+            command = input("파일 번호로 선택 전환 | Enter 확정 | q 취소: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            command = "q"
+        if not command:
+            break
+        if command.casefold() == "q":
+            for file in result:
+                file["selected"] = False
+            break
+        try:
+            index = int(command) - 1
+        except ValueError:
+            index = -1
+        if 0 <= index < len(result):
+            result[index]["selected"] = not result[index]["selected"]
+        else:
+            print("목록에 있는 파일 번호를 입력하세요.")
+    return result
 
 
 def confirm_llm_request(request: LLMRequest) -> bool:
