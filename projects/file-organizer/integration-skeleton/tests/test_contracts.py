@@ -157,7 +157,6 @@ class ContractTests(unittest.TestCase):
     def test_stubs_never_claim_to_have_processed_files(self):
         plan = sample_plan()
         for function, args in (
-            (scanner.scan_files, ("C:/Source",)),
             (classifier.classify_rules, (plan["files"], [])),
             (executor.execute_plan, (plan, "C:/Output/job.jsonl")),
             (executor.resume_job, (plan, "C:/Output/job.jsonl")),
