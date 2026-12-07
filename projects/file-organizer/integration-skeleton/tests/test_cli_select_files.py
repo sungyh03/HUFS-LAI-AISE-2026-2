@@ -1,8 +1,14 @@
+import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
+
+if __name__ == "__main__":
+    # 파일을 직접 실행할 때 통합 스켈레톤의 모듈을 찾을 수 있게 한다.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cli import select_files
 from test_contracts import sample_file
@@ -32,3 +38,7 @@ class SelectFilesTests(unittest.TestCase):
     def test_empty_list_returns_without_input(self):
         with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
             self.assertEqual(select_files([]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

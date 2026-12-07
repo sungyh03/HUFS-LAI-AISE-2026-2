@@ -1,10 +1,15 @@
 import json
+import sys
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+if __name__ == "__main__":
+    # 파일을 직접 실행할 때 통합 스켈레톤의 모듈을 찾을 수 있게 한다.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cli import select_files
 from content import build_llm_request, extract_excerpts
@@ -131,3 +136,7 @@ class ContentTests(unittest.TestCase):
             extract_excerpts(str(base), [file], allowed_ids=["id"], max_chars=8)
         request = build_llm_request([], str(base), [])
         self.assertEqual(request["output_dirs"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

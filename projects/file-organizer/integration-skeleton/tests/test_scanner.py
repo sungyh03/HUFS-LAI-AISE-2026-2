@@ -1,8 +1,13 @@
 import os
 import stat
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+if __name__ == "__main__":
+    # 파일을 직접 실행할 때 통합 스켈레톤의 모듈을 찾을 수 있게 한다.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scanner import scan_files
 
@@ -105,3 +110,7 @@ class ScannerTests(unittest.TestCase):
             scan_files(str(self.root / "missing"))
         with self.assertRaises(NotADirectoryError):
             scan_files(str(self.write("file.txt")))
+
+
+if __name__ == "__main__":
+    unittest.main()
