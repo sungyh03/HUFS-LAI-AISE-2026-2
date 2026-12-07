@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from content import extract_excerpts
 from scanner import scan_files
@@ -51,6 +52,25 @@ class DocumentTests(unittest.TestCase):
         (excerpt,) = self.excerpts(12)
         self.assertEqual(excerpt["text"], "첫 문장\n표 내용\n마지")
         self.assertIsNone(excerpt["error"])
+
+    def test_docx_without_body_reports_file_error_and_continues(self):
+        from docx import Document
+
+        template = self.root / ".template.docx"
+        Document().save(template)
+        with ZipFile(template) as original, ZipFile(self.root / "missing-body.docx", "w") as broken:
+            for name in original.namelist():
+                data = original.read(name)
+                if name == "word/document.xml":
+                    data = b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
+                broken.writestr(name, data)
+        (self.root / "notes.txt").write_text("readable", encoding="utf-8")
+
+        missing_body, notes = self.excerpts(10)
+
+        self.assertEqual(missing_body["text"], "")
+        self.assertTrue(missing_body["error"])
+        self.assertEqual((notes["text"], notes["error"]), ("readable", None))
 
     def test_reports_encrypted_and_corrupt_documents(self):
         from pypdf import PdfWriter

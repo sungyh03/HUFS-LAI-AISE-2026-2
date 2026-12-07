@@ -96,6 +96,15 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_llm_request([{**sample_file("ok"), "rel_path": "/private.txt"}], str(self.root), [])
 
+    def test_request_validates_ids_of_failed_excerpts_before_filtering(self):
+        selected = sample_file("ok")
+        unselected = sample_file("off", False)
+        success = {"file_id": "ok", "text": "preview", "error": None}
+        for bad_id in ("missing", "off", "ok"):
+            with self.subTest(file_id=bad_id), self.assertRaises(ValueError):
+                failed = {"file_id": bad_id, "text": "", "error": "unreadable"}
+                build_llm_request([selected, unselected], str(self.root), [failed, success])
+
     def test_selected_file_keeps_same_id_through_to_request(self):
         (self.root / "first.md").write_text("include", encoding="utf-8")
         (self.root / "second.md").write_text("exclude", encoding="utf-8")

@@ -88,8 +88,11 @@ def _read_docx(path: Path, max_chars: int) -> str:
     with path.open("rb") as stream:
         try:
             document = Document(stream)
+            body = document.element.find(qn("w:body"))
+            if document.element.tag != qn("w:document") or body is None:
+                raise ValueError("DOCX 본문 구조가 없습니다.")
             # 본문 및 표 안의 문단을 XML 문서 순서대로 한 번씩 읽는다.
-            paragraphs = document.element.body.iter(qn("w:p"))
+            paragraphs = body.iter(qn("w:p"))
             return _join_excerpt((Paragraph(paragraph, document).text for paragraph in paragraphs), max_chars)
         except (BadZipFile, XMLSyntaxError, KeyError, RuntimeError, ValueError) as exc:
             raise ValueError("손상되었거나 암호로 보호된 DOCX입니다.") from exc
@@ -113,10 +116,16 @@ def _read_document(path: Path, max_chars: int) -> str:
 def extract_excerpts(
     source_root: str, files: list[ScannedFile], *, allowed_ids: list[str], max_chars: int
 ) -> list[Excerpt]:
-    """선택 파일 중 허용한 문서의 앞부분 또는 파일별 실패 사유를 반환한다."""
+    """선택 파일 중 허용 ID -> TXT/MD/PDF/DOCX 앞부분. max_chars는 파일당 양수.
+
+    TODO: 명시적으로 허용한 파일만 읽기. 미허용 파일은 결과에도 넣지 않는다.
+    암호/읽기 불가/지원하지 않는 형식은 text='', error=사유로 반환한다.
+    성공은 error=None. allowed_ids에 미선택/없는 ID가 있으면 ValueError.
+    """
     if type(max_chars) is not int or max_chars <= 0:
         raise ValueError("max_chars는 양의 정수여야 합니다.")
     root = _absolute_root(source_root)
+    # 본문을 열기 전에 허용 ID와 선택 파일의 대응을 확인한다.
     allowed = set(allowed_ids)
     selected = [file for file in files if file["selected"] and file["file_id"] in allowed]
     if len(selected) != len(allowed) or {file["file_id"] for file in selected} != allowed:
@@ -171,7 +180,12 @@ def _output_directories(root: Path) -> list[str]:
 
 
 def build_llm_request(files: list[ScannedFile], output_root: str, excerpts: list[Excerpt]) -> LLMRequest:
-    """선택 목록, 상대 출력 폴더, 성공한 본문으로 검토용 JSON 객체를 만든다."""
+    """선택 목록 + 추출 결과 -> 전송 전 검토할 JSON 객체. 네트워크 요청 없음.
+
+    TODO: selected=True만 포함; 출력 하위 폴더는 상대 경로로 수집.
+    TODO: 절대 루트 제외, excerpts ID를 선택 목록과 대조하고 오류 항목 제외.
+    내용 전송을 허용하지 않으면 excerpts=[]를 전달한다.
+    """
     selected: list[ScannedFile] = []
     selected_ids: set[str] = set()
     for file in files:
@@ -198,11 +212,12 @@ def build_llm_request(files: list[ScannedFile], output_root: str, excerpts: list
     approved: list[Excerpt] = []
     excerpt_ids: set[str] = set()
     for excerpt in excerpts:
-        if excerpt["error"] is not None:
-            continue
+        # 실패한 본문 결과도 선택 ID와 대조한 다음 요청에서 제외한다.
         file_id = excerpt["file_id"]
         if file_id not in selected_ids or file_id in excerpt_ids:
             raise ValueError(f"본문 ID가 선택 파일과 일대일로 일치하지 않습니다: {file_id!r}")
         excerpt_ids.add(file_id)
+        if excerpt["error"] is not None:
+            continue
         approved.append(Excerpt(file_id=file_id, text=excerpt["text"], error=None))
     return {"files": selected, "output_dirs": _output_directories(_absolute_root(output_root)), "excerpts": approved}

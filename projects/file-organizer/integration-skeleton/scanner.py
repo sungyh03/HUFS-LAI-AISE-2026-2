@@ -24,10 +24,11 @@ def _excluded_path(path: str) -> Path:
 def scan_files(
     source_root: str, *, max_depth: int | None = None, exclude_dirs: tuple[str, ...] = ()
 ) -> list[ScannedFile]:
-    """원본 파일의 메타데이터를 상대 경로순으로 수집한다.
+    """절대 원본 경로 -> 파일 목록. rel_path는 '/' 상대 경로, selected=False.
 
-    루트 파일 깊이는 0이며, max_depth=None이면 깊이를 제한하지 않는다.
-    exclude_dirs는 원본 기준 '/' 구분 상대 경로를 받는다.
+    TODO: 숨김/시스템/.git 제외, 심링크 디렉터리 미추적, 안정적인 ID 부여.
+    TODO: 루트 파일 깊이=0, None=무제한, 음수는 ValueError.
+    exclude_dirs는 원본 기준 상대 디렉터리. 사용자 제외는 이 옵션 하나로 제공.
     """
     if max_depth is not None and (type(max_depth) is not int or max_depth < 0):
         raise ValueError("max_depth는 0 이상의 정수 또는 None이어야 합니다.")
@@ -43,6 +44,7 @@ def scan_files(
         directory, depth = pending.pop()
         with os.scandir(directory) as entries:
             for entry in entries:
+                # .git, .DS_Store, 숨김 이름과 desktop.ini를 건너뛴다.
                 if entry.name.startswith(".") or entry.name.casefold() == "desktop.ini":
                     continue
                 path = Path(entry.path)
@@ -50,6 +52,7 @@ def scan_files(
                 if "\\" in entry.name or PureWindowsPath(relative.as_posix()).drive:
                     continue
                 metadata = entry.stat(follow_symlinks=False)
+                # Windows 숨김·시스템 속성과 정션 등 재분석 지점도 제외한다.
                 if getattr(metadata, "st_file_attributes", 0) & _EXCLUDED_ATTRIBUTES:
                     continue
                 if stat.S_ISDIR(metadata.st_mode):

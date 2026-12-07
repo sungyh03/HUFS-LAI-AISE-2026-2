@@ -41,6 +41,19 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(result[1]["file_id"], "f_0002")
         self.assertEqual(scan_files(str(self.root)), result)
 
+    def test_default_exclusions_skip_dotfiles_system_names_and_git_directories(self):
+        for path in (
+            "visible.txt",
+            ".git/config",
+            "nested/.git/HEAD",
+            ".hidden/inside.txt",
+            "nested/.hidden.txt",
+            "nested/.DS_Store",
+            "Desktop.INI",
+        ):
+            self.write(path)
+        self.assertEqual([file["rel_path"] for file in scan_files(str(self.root))], ["visible.txt"])
+
     def test_depth_and_exclusions(self):
         for path in (
             "top.txt",
@@ -48,11 +61,6 @@ class ScannerTests(unittest.TestCase):
             "docs/private/two.txt",
             "docs/extra/three.txt",
             "public/private/four.txt",
-            ".git/a.txt",
-            ".hidden/b.txt",
-            "docs/.hidden.txt",
-            ".DS_Store",
-            "Desktop.INI",
         ):
             self.write(path)
         for depth, expected in (
@@ -77,9 +85,13 @@ class ScannerTests(unittest.TestCase):
     def test_windows_hidden_and_system_attributes_are_excluded(self):
         from ctypes import windll
 
-        for name, attribute in (("hidden.txt", stat.FILE_ATTRIBUTE_HIDDEN), ("system.txt", stat.FILE_ATTRIBUTE_SYSTEM)):
-            self.assertTrue(windll.kernel32.SetFileAttributesW(str(self.write(name)), attribute))
-        self.assertEqual(scan_files(str(self.root)), [])
+        self.write("visible.txt")
+        for prefix, attribute in (("hidden", stat.FILE_ATTRIBUTE_HIDDEN), ("system", stat.FILE_ATTRIBUTE_SYSTEM)):
+            file = self.write(f"{prefix}.txt")
+            directory = self.write(f"{prefix}/inside.txt").parent
+            for item in (file, directory):
+                self.assertTrue(windll.kernel32.SetFileAttributesW(str(item), attribute))
+        self.assertEqual([file["rel_path"] for file in scan_files(str(self.root))], ["visible.txt"])
 
     def test_invalid_arguments(self):
         with self.assertRaises(ValueError):

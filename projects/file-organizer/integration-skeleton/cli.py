@@ -4,7 +4,11 @@ from models import LLMRequest, Plan, ScannedFile
 
 
 def select_files(files: list[ScannedFile]) -> list[ScannedFile]:
-    """번호로 체크박스를 전환하고, Enter로 확정하거나 q로 취소한다."""
+    """탐색 목록 -> 체크박스 선택을 반영한 새 목록(동일 ID/순서).
+
+    TODO: selected만 변경, 취소는 모든 selected=False. 원본 목록은 수정하지 않는다.
+    """
+    # 선택 상태는 파일별 복사본에 반영한다.
     result = [file.copy() for file in files]
     while result:
         for number, file in enumerate(result, start=1):
