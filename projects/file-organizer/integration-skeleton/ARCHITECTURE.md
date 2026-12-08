@@ -108,7 +108,7 @@ status는 PENDING/COMMITTED/ROLLED_BACK/FAILED/CONFLICT만 사용합니다.
 
 | 함수 | 입력 | 반환 |
 |---|---|---|
-| scan_files | source_root; max_depth=None, exclude_dirs=() | list[ScannedFile] |
+| scan_files | source_root; max_depth=None, exclude_dirs=(), modified_from=None, modified_to=None, extensions=() | list[ScannedFile] |
 | select_files | files | list[ScannedFile] |
 | extract_excerpts | source_root, files; allowed_ids, max_chars | list[Excerpt] |
 | build_llm_request | files, output_root, excerpts | LLMRequest |
@@ -127,6 +127,15 @@ status는 PENDING/COMMITTED/ROLLED_BACK/FAILED/CONFLICT만 사용합니다.
 | execute_plan / resume_job | plan, journal_path; move_confirmed=False | list[JournalEntry] |
 | rollback_job | journal_path | list[JournalEntry] |
 | append_entry / read_entries | journal_path, entry / journal_path | None / list[JournalEntry] |
+
+### 스캔 후보 필터
+
+- `modified_from`과 `modified_to`는 파일의 마지막 수정일을 컴퓨터 현지 날짜로 비교하는 선택적인 `date` 값입니다.
+  시작일과 종료일을 모두 포함합니다. 반환하는 `mtime`은 UTC ISO 8601 문자열입니다.
+- `extensions`는 허용할 마지막 확장자의 튜플입니다. `pdf`와 `.PDF`는 같은 확장자입니다.
+  날짜와 확장자를 함께 지정하면 두 조건을 모두 충족한 파일에만 스캔 ID를 부여합니다.
+- 날짜 경계를 생략하면 해당 방향에 제한이 없으며, 빈 확장자 튜플은 확장자를 제한하지 않습니다.
+  기존 깊이와 폴더 제외 규칙도 함께 적용합니다.
 
 ### 실패 규약
 

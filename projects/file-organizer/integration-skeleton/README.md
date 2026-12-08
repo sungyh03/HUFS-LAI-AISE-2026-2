@@ -18,6 +18,27 @@ python -m unittest discover -s tests -v
 GUI 처리 버튼은 미구현 안내를 띄웁니다. 실제 탐색·분류·API 호출·파일 변경은 하지 않습니다.
 `python main.py --cli SOURCE OUTPUT`은 미구현 안내와 종료 코드 1을 반환합니다.
 
+## 정리 후보를 날짜와 확장자로 제한하기
+
+안전 검증이 연결된 CLI에서는 아래처럼 스캔 필터를 지정하고 메뉴에서 `1`을 선택합니다.
+
+```powershell
+python main.py --cli C:/Inbox C:/Organized --modified-from 2026-12-01 --modified-to 2026-12-09 --extensions pdf txt md docx
+```
+
+- 날짜는 컴퓨터의 현지 수정일이며 시작일과 종료일을 포함합니다. 어느 한 날짜만 지정할 수도 있습니다.
+- 확장자는 공백으로 구분합니다. `pdf`와 `.PDF`는 같은 값으로 처리합니다.
+- 옵션을 모두 생략하면 기존 스캔과 같습니다. 날짜와 확장자를 함께 입력하면 두 조건을 모두 맞춘 파일만 선택 화면에 표시합니다.
+
+스캔 결과를 직접 확인하려면 통합 스켈레톤 폴더에서 다음과 같이 호출합니다.
+
+```python
+from datetime import date
+from scanner import scan_files
+
+files = scan_files("C:/Inbox", modified_from=date(2026, 12, 1), extensions=("pdf", "txt"))
+```
+
 ## Mock 데이터로 실행하기
 
 ```powershell

@@ -3,6 +3,7 @@ import stat
 import sys
 import unittest
 from contextlib import nullcontext
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -145,6 +146,70 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual([file["rel_path"] for file in result], ["public/visible.txt"])
         self.assertIn("권한 조회 실패", messages.output[0])
         self.assertIn("blocked", messages.output[0])
+
+    def write_at(self, relative_path, modified):
+        path = self.write(relative_path)
+        stamp = modified.timestamp()
+        os.utime(path, (stamp, stamp))
+
+    def test_modified_date_bounds_are_local_and_inclusive(self):
+        self.write_at("before.txt", datetime(2026, 12, 1, 23, 59, 59))
+        self.write_at("start.txt", datetime(2026, 12, 2, 0, 0))
+        self.write_at("end.txt", datetime(2026, 12, 3, 23, 59, 59))
+        self.write_at("after.txt", datetime(2026, 12, 4, 0, 0))
+        start, end = date(2026, 12, 2), date(2026, 12, 3)
+        cases = [
+            ({"modified_from": start}, ["after.txt", "end.txt", "start.txt"]),
+            ({"modified_to": end}, ["before.txt", "end.txt", "start.txt"]),
+            ({"modified_from": start, "modified_to": end}, ["end.txt", "start.txt"]),
+            ({"modified_from": start, "modified_to": start}, ["start.txt"]),
+        ]
+        for options, expected in cases:
+            with self.subTest(options=options):
+                self.assertEqual([file["rel_path"] for file in scan_files(str(self.root), **options)], expected)
+
+    def test_extensions_accept_case_and_optional_dot_and_default_to_all_files(self):
+        paths = ["archive.DOCX/notes.TXT", "archive.tar.gz", "image.jpg", "plain", "report.PDF"]
+        for path in paths:
+            self.write(path)
+        self.assertEqual([file["rel_path"] for file in scan_files(str(self.root))], sorted(paths))
+
+        files = scan_files(str(self.root), extensions=("PDF", ".txt", ".pdf"))
+        self.assertEqual([file["rel_path"] for file in files], ["archive.DOCX/notes.TXT", "report.PDF"])
+        self.assertEqual([file["ext"] for file in files], [".txt", ".pdf"])
+
+    def test_date_and_extension_filters_preserve_depth_exclusions_and_file_ids(self):
+        same_day = datetime(2026, 12, 3, 12, 0)
+        for path in ("docs/match.pdf", "docs/note.md", "docs/sub/deep.pdf", "private/secret.pdf", "readme.TXT"):
+            self.write_at(path, same_day)
+        self.write_at("old.pdf", datetime(2026, 12, 2, 12, 0))
+
+        files = scan_files(
+            str(self.root),
+            max_depth=1,
+            exclude_dirs=("private",),
+            modified_from=same_day.date(),
+            modified_to=same_day.date(),
+            extensions=(".PDF", "TXT"),
+        )
+        self.assertEqual(
+            [(file["file_id"], file["rel_path"], file["selected"]) for file in files],
+            [("f_0001", "docs/match.pdf", False), ("f_0002", "readme.TXT", False)],
+        )
+
+    def test_rejects_invalid_date_bounds_and_extensions(self):
+        earlier = date(2026, 12, 1)
+        later = date(2026, 12, 2)
+        for options in (
+            {"modified_from": later, "modified_to": earlier},
+            {"modified_from": datetime(2026, 12, 1, 12)},
+            {"modified_to": "2026-12-01"},
+            {"extensions": ("docs/pdf",)},
+            {"extensions": (".",)},
+            {"extensions": "pdf"},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                scan_files(str(self.root), **options)
 
     def test_invalid_arguments(self):
         with self.assertRaises(ValueError):
