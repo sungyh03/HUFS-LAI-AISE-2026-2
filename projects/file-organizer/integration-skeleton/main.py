@@ -2,29 +2,43 @@
 
 import argparse
 import os
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 
-def _scan_date(value: str) -> date:
+def _scan_boundary(value: str) -> date | datetime:
+    message = "현지 날짜 YYYY-MM-DD 또는 UTC 시각 YYYY-MM-DDTHH:MM:SSZ 형식을 사용해주세요."
+    parsed: date | datetime
     try:
-        parsed = date.fromisoformat(value)
+        if value.endswith("Z"):
+            parsed = datetime.fromisoformat(value)
+            normalized = parsed.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
+        else:
+            parsed = date.fromisoformat(value)
+            normalized = parsed.isoformat()
     except ValueError as error:
-        raise argparse.ArgumentTypeError("날짜는 유효한 YYYY-MM-DD 형식이어야 합니다.") from error
-    if parsed.isoformat() != value:
-        raise argparse.ArgumentTypeError("날짜는 YYYY-MM-DD 형식이어야 합니다.")
+        raise argparse.ArgumentTypeError(message) from error
+    if normalized != value:
+        raise argparse.ArgumentTypeError(message)
     return parsed
 
 
 def main() -> int:
     """실행 옵션 -> 종료 코드. TODO: 각 담당 모듈의 내부 구현 완료 후 사용."""
-    parser = argparse.ArgumentParser(description="자동 파일 정리 통합 스켈레톤")
+    parser = argparse.ArgumentParser(
+        description="자동 파일 정리 통합 스켈레톤",
+        epilog="수정일 입력 예: 2026-12-09 (현지 날짜), 2026-12-08T17:30:00Z (UTC 시각)",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gui", action="store_true", help="GUI 기본 화면 열기")
     mode.add_argument("--cli", nargs=2, metavar=("SOURCE", "OUTPUT"), help="CLI 연결 지점")
     parser.add_argument("--demo", action="store_true", help="Mock 데이터로 실행 (실제 파일 작업 없음)")
-    parser.add_argument("--modified-from", type=_scan_date, metavar="YYYY-MM-DD", help="스캔할 수정일 시작(포함)")
-    parser.add_argument("--modified-to", type=_scan_date, metavar="YYYY-MM-DD", help="스캔할 수정일 종료(포함)")
+    parser.add_argument(
+        "--modified-from", type=_scan_boundary, metavar="DATE_OR_UTC", help="수정일 시작 포함 (현지 날짜 또는 UTC 시각)"
+    )
+    parser.add_argument(
+        "--modified-to", type=_scan_boundary, metavar="DATE_OR_UTC", help="수정일 종료 포함 (현지 날짜 또는 UTC 시각)"
+    )
     parser.add_argument("--extensions", nargs="+", default=(), metavar="EXT", help="스캔할 파일 확장자 목록")
     args = parser.parse_args()
     if args.demo and args.cli:

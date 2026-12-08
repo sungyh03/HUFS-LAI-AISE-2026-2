@@ -3,7 +3,7 @@
 import io
 import os
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -95,8 +95,28 @@ class RunCliTests(unittest.TestCase):
         for name in ("stale.pdf", "notes.md", "later.pdf"):
             self.assertNotIn(name, output)
 
+    def test_cli_accepts_utc_cutoff_with_seconds(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input"
+            source.mkdir()
+            cutoff = datetime(2026, 12, 8, 17, 30, tzinfo=timezone.utc)
+            for name, modified in (("include.pdf", cutoff), ("before.pdf", cutoff - timedelta(seconds=1))):
+                path = source / name
+                path.touch()
+                stamp = modified.timestamp()
+                os.utime(path, (stamp, stamp))
+            argv = ["main.py", "--cli", str(source), str(root / "output"), "--modified-from", "2026-12-08T17:30:00Z"]
+            with patch("sys.argv", argv), patch("safety.validate_roots"), patch(
+                "builtins.input", side_effect=["1", "", "", ""]
+            ), patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(main.main(), 0)
+
+        self.assertIn("include.pdf", stdout.getvalue())
+        self.assertNotIn("before.pdf", stdout.getvalue())
+
     def test_cli_flag_rejects_invalid_date(self):
-        for value in ("2026-02-30", "20261202"):
+        for value in ("2026-02-30", "20261202", "2026-12-08T17:30:00", "2026-12-08T17:30Z"):
             argv = ["main.py", "--cli", "src", "out", "--modified-from", value]
             with self.subTest(value=value), patch("sys.argv", argv), patch(
                 "sys.stderr", new_callable=io.StringIO

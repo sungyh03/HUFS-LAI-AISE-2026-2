@@ -3,7 +3,7 @@ import stat
 import sys
 import unittest
 from contextlib import nullcontext
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -196,6 +196,32 @@ class ScannerTests(unittest.TestCase):
             [(file["file_id"], file["rel_path"], file["selected"]) for file in files],
             [("f_0001", "docs/match.pdf", False), ("f_0002", "readme.TXT", False)],
         )
+
+    def test_utc_bounds_use_the_same_second_as_serialized_mtime(self):
+        edge = datetime(2026, 12, 8, 17, 30, tzinfo=timezone.utc)
+        self.write_at("previous.txt", edge - timedelta(seconds=1))
+        self.write_at("exact.txt", edge)
+        self.write_at("same-second.txt", edge + timedelta(milliseconds=750))
+        self.write_at("next.txt", edge + timedelta(seconds=1))
+        end_in_korea = edge.astimezone(timezone(timedelta(hours=9)))
+
+        files = scan_files(str(self.root), modified_from=edge, modified_to=end_in_korea)
+
+        self.assertEqual([file["rel_path"] for file in files], ["exact.txt", "same-second.txt"])
+        self.assertTrue(all(file["mtime"] == "2026-12-08T17:30:00Z" for file in files))
+
+    def test_local_dates_and_utc_bounds_can_be_combined(self):
+        midnight = datetime(2026, 12, 9)
+        utc_midnight = midnight.astimezone(timezone.utc)
+        self.write_at("before.txt", midnight - timedelta(seconds=1))
+        self.write_at("exact.txt", midnight)
+        self.write_at("later.txt", midnight + timedelta(seconds=1))
+
+        files = scan_files(str(self.root), modified_from=midnight.date(), modified_to=utc_midnight)
+
+        self.assertEqual([file["rel_path"] for file in files], ["exact.txt"])
+        with self.assertRaises(ValueError):
+            scan_files(str(self.root), modified_from=utc_midnight, modified_to=date(2026, 12, 8))
 
     def test_rejects_invalid_date_bounds_and_extensions(self):
         earlier = date(2026, 12, 1)

@@ -49,13 +49,29 @@ def _normalize_extensions(extensions: tuple[str, ...]) -> set[str]:
     return normalized
 
 
+def _normalize_boundary(boundary: date | datetime | None) -> date | datetime | None:
+    if isinstance(boundary, datetime):
+        if boundary.utcoffset() is None:
+            raise ValueError("수정 시각에는 시간대를 명시해야 합니다.")
+        return boundary.astimezone(timezone.utc).replace(microsecond=0)
+    if boundary is None or type(boundary) is date:
+        return boundary
+    raise ValueError("수정일 범위에는 date, 시간대를 명시한 datetime 또는 None을 전달해야 합니다.")
+
+
+def _comparison_value(timestamp: datetime, boundary: date | datetime) -> date | datetime:
+    if isinstance(boundary, datetime):
+        return timestamp
+    return timestamp.astimezone().date()
+
+
 def scan_files(
     source_root: str,
     *,
     max_depth: int | None = None,
     exclude_dirs: tuple[str, ...] = (),
-    modified_from: date | None = None,
-    modified_to: date | None = None,
+    modified_from: date | datetime | None = None,
+    modified_to: date | datetime | None = None,
     extensions: tuple[str, ...] = (),
 ) -> list[ScannedFile]:
     """절대 원본 경로 -> 파일 목록. rel_path는 '/' 상대 경로, selected=False.
@@ -64,7 +80,8 @@ def scan_files(
     TODO: 루트 파일 깊이=0, None=무제한, 음수는 ValueError.
     exclude_dirs는 원본 기준 상대 디렉터리. 사용자 제외는 이 옵션 하나로 제공.
     Windows에서는 권한을 조회할 수 없거나 열 수 없는 하위 경로를 경고하고 제외한다.
-    수정일 범위는 시스템 현지 날짜이며 시작일과 종료일을 포함한다.
+    날짜 경계는 시스템 현지 날짜로, 시각 경계는 mtime과 같은 UTC 초 단위로 비교한다.
+    지정한 시작과 종료는 모두 포함한다.
     extensions는 대소문자와 선행 점을 무시한다. 날짜와 확장자 기본값은 필터를 적용하지 않는다.
     """
     if max_depth is not None and (type(max_depth) is not int or max_depth < 0):
@@ -73,12 +90,14 @@ def scan_files(
     if not root.is_absolute():
         raise ValueError("원본 루트는 절대 경로여야 합니다.")
     excluded = {_excluded_path(path) for path in exclude_dirs}
-    if any(bound is not None and type(bound) is not date for bound in (modified_from, modified_to)):
-        raise ValueError("수정일 범위에는 date 또는 None을 전달해야 합니다.")
-    if modified_from is not None and modified_to is not None and modified_from > modified_to:
-        raise ValueError("수정일 시작은 종료보다 늦을 수 없습니다.")
+    modified_from = _normalize_boundary(modified_from)
+    modified_to = _normalize_boundary(modified_to)
+    if modified_from is not None and modified_to is not None:
+        start = _comparison_value(modified_from, modified_to) if isinstance(modified_from, datetime) else modified_from
+        end = _comparison_value(modified_to, modified_from) if isinstance(modified_to, datetime) else modified_to
+        if start > end:
+            raise ValueError("수정일 시작은 종료보다 늦을 수 없습니다.")
     allowed_extensions = _normalize_extensions(extensions)
-    use_date_filter = modified_from is not None or modified_to is not None
     root = root.resolve(strict=True)
     pending = [(root, 0)]
     files: list[ScannedFile] = []
@@ -110,14 +129,12 @@ def scan_files(
                 extension = path.suffix.lower()
                 if allowed_extensions and extension not in allowed_extensions:
                     continue
-                mtime = datetime.fromtimestamp(metadata.st_mtime, timezone.utc)
-                if use_date_filter:
-                    # 날짜 범위는 현지 달력으로 비교하고 저장 시각은 UTC를 유지한다.
-                    modified_date = mtime.astimezone().date()
-                    if modified_from is not None and modified_date < modified_from:
-                        continue
-                    if modified_to is not None and modified_date > modified_to:
-                        continue
+                # UTC 시각 필터와 반환하는 mtime의 초 단위를 맞춘다.
+                mtime = datetime.fromtimestamp(metadata.st_mtime, timezone.utc).replace(microsecond=0)
+                if modified_from is not None and _comparison_value(mtime, modified_from) < modified_from:
+                    continue
+                if modified_to is not None and _comparison_value(mtime, modified_to) > modified_to:
+                    continue
                 file = ScannedFile(
                     file_id="",
                     rel_path=relative.as_posix(),

@@ -1,7 +1,7 @@
 """Role A/D: CLI 입출력. 함수 내부에서 분류/파일 실행 알고리즘을 만들지 않는다."""
 
 import copy
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -410,8 +410,8 @@ def _handle_organize(
     source_root: str,
     output_root: str,
     *,
-    modified_from: date | None,
-    modified_to: date | None,
+    modified_from: date | datetime | None,
+    modified_to: date | datetime | None,
     extensions: tuple[str, ...],
 ) -> None:
     """탐색 -> 선택 -> 분류 -> 검토 -> 저장/실행 흐름을 수행한다."""
@@ -507,8 +507,8 @@ def run_cli(
     source_root: str,
     output_root: str,
     *,
-    modified_from: date | None = None,
-    modified_to: date | None = None,
+    modified_from: date | datetime | None = None,
+    modified_to: date | datetime | None = None,
     extensions: tuple[str, ...] = (),
 ) -> None:
     """두 절대 루트와 선택적인 스캔 필터 -> CLI 상호작용."""
