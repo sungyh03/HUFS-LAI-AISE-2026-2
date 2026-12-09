@@ -1,1 +1,2 @@
+-r requirements-gui.txt
 pytest>=8,<9

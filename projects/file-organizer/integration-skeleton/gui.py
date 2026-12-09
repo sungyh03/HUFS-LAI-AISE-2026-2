@@ -2,7 +2,12 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+
+from folder_preview import show_folder_preview
+from journal import read_entries
+from replay import replay_steps, show_replay
 
 
 def on_scan(source_root: str) -> None:
@@ -32,12 +37,24 @@ def on_execute() -> None:
     raise NotImplementedError("TODO: 승인 계획 실행 연결")
 
 
-def on_history() -> None:
-    """사용자가 선택한 기록 -> 이력 표 표시. TODO: journal.read_entries 연결.
+def on_history(parent: tk.Misc, history: ttk.Treeview) -> None:
+    """사용자가 선택한 기록 -> 이력 표 표시. journal.read_entries로 읽는다.
 
-    이력에서 중단 작업을 선택하면 executor.resume_job에 저장 계획과 기록 전달.
+    TODO: 이력에서 중단 작업을 선택하면 executor.resume_job에 저장 계획과 기록 전달.
     """
-    raise NotImplementedError("TODO: 실행 이력과 중단 작업 재개 연결")
+    selected = filedialog.askopenfilename(
+        parent=parent, title="재생할 실행 기록 선택", filetypes=[("실행 기록", "*.jsonl")]
+    )
+    if not selected:
+        return
+
+    steps = replay_steps(read_entries(selected))
+    history.delete(*history.get_children())
+    for step in steps:
+        history.insert(
+            "", "end", values=(step["status"], f"{step['dst_abs_path']} {step['message']}".strip())
+        )
+    show_replay(parent, steps)
 
 
 def on_rollback() -> None:
@@ -46,11 +63,24 @@ def on_rollback() -> None:
 
 
 def launch(*, demo: bool = False) -> None:
-    """최소 화면 실행. 폴더 선택/버튼 연결만 구현; 처리 이벤트는 명시적 TODO."""
+    """최소 화면 실행. 폴더 미리보기와 실행 이력을 연결한다."""
     root = tk.Tk()
     root.title("자동 파일 정리 — " + ("MOCK 데모 (실제 작업 없음)" if demo else "통합 스켈레톤"))
     root.geometry("900x600")
     source, output = tk.StringVar(), tk.StringVar()
+
+    def preview_folder(variable: tk.StringVar) -> None:
+        folder = variable.get()
+        if not folder.strip():
+            raise ValueError("미리 볼 폴더를 선택해 주세요.")
+        show_folder_preview(root, Path(folder).expanduser().absolute())
+
+    def choose_folder(variable: tk.StringVar) -> None:
+        selected = filedialog.askdirectory(parent=root)
+        if selected:
+            variable.set(selected)
+            preview_folder(variable)
+
     for label, variable in (("원본 폴더", source), ("결과 폴더", output)):
         row = ttk.Frame(root)
         row.pack(fill="x", padx=10, pady=5)
@@ -62,8 +92,12 @@ def launch(*, demo: bool = False) -> None:
             row,
             text="선택",
             state="disabled" if demo else "normal",
-            command=lambda v=variable: v.set(filedialog.askdirectory(parent=root) or v.get()),
+            command=lambda v=variable: invoke(lambda: choose_folder(v)),
         ).pack(side="left")
+        if not demo:
+            ttk.Button(
+                row, text="폴더 미리보기", command=lambda v=variable: invoke(lambda: preview_folder(v))
+            ).pack(side="left")
 
     def invoke(callback: Callable[[], None]) -> None:
         """UI 경계에서만 미구현/기본 오류를 표시한다."""
@@ -79,7 +113,7 @@ def launch(*, demo: bool = False) -> None:
         ("파일 탐색", lambda: on_scan(source.get())),
         ("계획 미리보기", lambda: on_preview(source.get(), output.get())),
         ("승인 항목 실행", on_execute),
-        ("실행 이력", on_history),
+        ("실행 이력", lambda: on_history(root, history)),
         ("선택 이력 되돌리기", on_rollback),
     ):
         buttons[text] = ttk.Button(toolbar, text=text, command=lambda fn=callback: invoke(fn))
@@ -89,7 +123,7 @@ def launch(*, demo: bool = False) -> None:
         text=(
             "MOCK: 파일 행 더블클릭 → 미리보기 → 오른쪽 행 더블클릭 승인 → 실행 (파일 변경 없음)"
             if demo
-            else "미구현 스켈레톤: 실제 파일 작업은 수행하지 않습니다."
+            else "폴더를 선택해 미리 보거나 실행 이력에서 JSONL 기록을 재생할 수 있습니다."
         ),
     ).pack(pady=8)
     files = ttk.Treeview(root, columns=("selected", "file"), show="headings", height=5)
